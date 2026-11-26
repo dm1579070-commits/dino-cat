@@ -1,0 +1,139 @@
+# NEAT configuration for Chrome Dino.
+# Parsed by neat-python 2.0.0. All parameter names are canonical (verified
+# against neat/config.py, genome.py, genes.py, attributes.py).
+#
+# IMPORTANT - section structure: in neat-python 2.0.0 the node and connection
+# gene parameters (bias_*, weight_*, activation_*, enabled_*, etc.) live INSIDE
+# the [DefaultGenome] section - there are NO separate [DefaultNodeGene] /
+# [DefaultConnectionGene] sections (they existed in older versions). So the
+# layout below is correct.
+#
+# This file is ASCII-only on purpose: neat-python opens it via open(filename)
+# without an explicit encoding, so on a non-UTF-8 locale (e.g. cp1251 on
+# Russian Windows) any non-ASCII byte would crash the parser with
+# UnicodeDecodeError. ASCII comments keep it portable everywhere.
+#
+# Network: 8 inputs -> (NEAT grows hidden nodes) -> 3 outputs.
+#   Inputs:
+#     1) gap       - px from dino's nose to nearest obstacle / 600 (1.0 = far)
+#     2) rel_y     - (obstacle yPos - dino yPos) / 75, [-1..1]: negative = above
+#                    the dino (high bird), ~0 = mid bird, positive = ground
+#     3) obs_width - obstacle width / 80 (cactus clusters are wider)
+#     4) speed     - current game speed / 15
+#     5) dino_h    - dino height above ground / 75 (0 = on ground, 1 = jump peak)
+#     6) is_bird   - 1.0 if pterodactyl, else 0.0
+#     7) delta_gap - approach speed: (prev-gap)/30 in [-1,1]; >0 = approaching
+#     8) jumping   - 1.0 while the dino is airborne
+#   Outputs (argmax): 0 = nothing, 1 = jump, 2 = duck.
+#   Bird heights (game coords): yPos 100 = low (jump!), 75 = middle (duck!),
+#   50 = high (flies over the dino, do nothing).
+
+[NEAT]
+# We run a fixed number of generations from the CLI, so we do not need a
+# fitness-based stop. no_fitness_termination = True; fitness_threshold must
+# still be present (the parser requires the field) but is unused.
+fitness_criterion      = max
+fitness_threshold      = 100000
+pop_size               = 50
+reset_on_extinction    = False
+no_fitness_termination = True
+
+[DefaultGenome]
+# --- Topology ---
+num_inputs              = 8
+num_outputs             = 3
+# Start with no hidden nodes: NEAT adds them via node_add_prob.
+# This is "topology evolution" - the core NEAT feature.
+num_hidden              = 0
+feed_forward            = True
+# Full initial connectivity: every input connected to every output.
+initial_connection      = full
+
+# --- Genetic distance (for speciation) ---
+compatibility_disjoint_coefficient = 1.0
+compatibility_weight_coefficient   = 0.5
+
+# --- Structural mutation probabilities ---
+conn_add_prob           = 0.5
+conn_delete_prob        = 0.5
+node_add_prob           = 0.3
+node_delete_prob        = 0.2
+single_structural_mutation = False
+structural_mutation_surer  = default
+
+# --- NODE params: bias (mutates actively) ---
+bias_init_mean          = 0.0
+bias_init_stdev         = 1.0
+bias_init_type          = gaussian
+bias_max_value          = 30.0
+bias_min_value          = -30.0
+bias_mutate_power       = 0.5
+bias_mutate_rate        = 0.7
+bias_replace_rate       = 0.1
+
+# --- NODE params: response (fixed, untouched) ---
+response_init_mean      = 1.0
+response_init_stdev     = 0.0
+response_init_type      = gaussian
+response_max_value      = 30.0
+response_min_value      = -30.0
+response_mutate_power   = 0.0
+response_mutate_rate    = 0.0
+response_replace_rate   = 0.0
+
+# --- Node activation: tanh (range -1..1, good for jump control) ---
+activation_default      = tanh
+activation_mutate_rate  = 0.0
+activation_options      = identity sigmoid tanh
+
+# --- Node input aggregation: simple sum ---
+aggregation_default     = sum
+aggregation_mutate_rate = 0.0
+aggregation_options     = sum max min mean median maxabs
+
+# --- time_constant (for recurrent nets; we are feed-forward - fixed) ---
+time_constant_init_mean    = 1.0
+time_constant_init_stdev   = 0.0
+time_constant_init_type    = gaussian
+time_constant_max_value    = 10.0
+time_constant_min_value    = 0.01
+time_constant_mutate_power = 0.0
+time_constant_mutate_rate  = 0.0
+time_constant_replace_rate = 0.0
+
+# --- CONNECTION params: weight (the main mutation target) ---
+weight_init_mean        = 0.0
+weight_init_stdev       = 1.0
+weight_init_type        = gaussian
+weight_max_value        = 30.0
+weight_min_value        = -30.0
+weight_mutate_power     = 0.5
+weight_mutate_rate      = 0.8
+weight_replace_rate     = 0.1
+
+# --- enabled (is the connection on) - 1% toggle, anti-freeze ---
+enabled_default         = True
+enabled_mutate_rate     = 0.01
+enabled_rate_to_true_add  = 0.0
+enabled_rate_to_false_add = 0.0
+
+[DefaultSpeciesSet]
+# Compatibility threshold: individuals with distance < 3.5 are one species.
+# Raised from 3.0 to keep more species (more diverse topologies protected).
+compatibility_threshold = 3.5
+
+[DefaultStagnation]
+# A species is stagnant if it did not improve fitness for max_stagnation gens.
+species_fitness_func    = max
+max_stagnation          = 15
+species_elitism         = 1
+
+[DefaultReproduction]
+# ELITISM - "keep the best version" from the request: the top elitism=2
+# individuals of each species carry over to the next generation unchanged.
+# Topology and weights of the best are preserved.
+elitism                 = 2
+# Fraction of individuals allowed to reproduce: top 20% of each species.
+survival_threshold      = 0.2
+# Minimum species size (so a species does not collapse too fast).
+min_species_size        = 2
